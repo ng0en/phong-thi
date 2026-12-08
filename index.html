@@ -189,7 +189,9 @@ table.tbl{border-collapse:collapse;width:100%;font-size:.88rem;min-width:760px}
 @media (max-width:420px){.tf-grid{grid-template-columns:minmax(0,1fr)}.bub{width:28px;height:28px}.mc-grid{gap:2px 6px}}
 
 /* ---------- exam screen ---------- */
+#app{height:100%}
 .exam-app{height:100%;display:grid;grid-template-rows:auto auto minmax(0,1fr)}
+.exam-app>.xbar{grid-row:1}.exam-app>.banner{grid-row:2}.exam-app>.xbody{grid-row:3}
 .xbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 16px;background:var(--sheet);border-bottom:1px solid var(--line);z-index:5}
 .xbar-l{min-width:0;flex:1 1 200px}
 .x-title{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
