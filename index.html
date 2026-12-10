@@ -1011,7 +1011,7 @@ function TeacherApp(){
       list.push({code:code,n:p.n,c:p.c,a:p.a,x:p.x,u:p.u,at:p.at,o:p.o,ok:hash(json+'|'+ex.k)===parts[2]});add++;last=p.i;
     });
     store.set(RK,res);
-    if(last)gExam=last;
+    if(last&&(!fromFb||!gExam))gExam=last;
     var parts=[];if(add)parts.push((fromFb?'Firebase: thêm ':'Đã thêm ')+add+' bài mới');if(dup)parts.push(dup+' bài đã có trong bảng');if(noexam)parts.push(noexam+' mã thuộc đề chưa có đáp án trên máy này (mở file đề ở tab Soạn đề)');if(bad)parts.push(bad+' mã bị lỗi');
     var ids=Object.keys(exams).sort(function(a,b){return (exams[b].at||0)-(exams[a].at||0);});
     drawBook(exams,res,ids);
@@ -1021,6 +1021,52 @@ function TeacherApp(){
     var r2=store.get(RK,{});r2[examId]=(r2[examId]||[]).filter(function(x){return x.code!==code;});store.set(RK,r2);
   }
   function redraw(){var exams=store.get(EK,{}),ids=Object.keys(exams).sort(function(a,b){return (exams[b].at||0)-(exams[a].at||0);});drawBook(exams,store.get(RK,{}),ids);}
+  function fbListDocs(examId){
+    return fbAuth().then(function(auth){
+      var u=auth.currentUser;if(!u)throw new Error('signin');
+      return u.getIdToken().then(function(tok){
+        var names=[];
+        function page(pt){
+          return fetch(fsBase(fbCfg().projectId)+'exams/'+encodeURIComponent(examId)+'/results?pageSize=300'+(pt?'&pageToken='+encodeURIComponent(pt):''),{headers:{Authorization:'Bearer '+tok}})
+            .then(function(r){if(r.status===403)throw new Error('403');if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
+            .then(function(j){(j.documents||[]).forEach(function(d){names.push(d.name);});return j.nextPageToken?page(j.nextPageToken):null;});
+        }
+        return page().then(function(){return {names:names,tok:tok};});
+      });
+    });
+  }
+  function fbDeleteNames(names,tok){
+    var i=0,done=0;
+    function next(){
+      if(i>=names.length)return Promise.resolve(done);
+      var nm=names[i++];
+      return fetch('https://firestore.googleapis.com/v1/'+nm,{method:'DELETE',headers:{Authorization:'Bearer '+tok}})
+        .then(function(r){if(r.status===403)throw new Error('403');if(!r.ok)throw new Error('HTTP '+r.status);done++;setMsg('Đang xóa trên Firebase: '+done+'/'+names.length+' bài…',true);return next();});
+    }
+    return Promise.all([next(),next(),next(),next()]).then(function(){return done;});
+  }
+  function removeExamLocal(examId){
+    var e=store.get(EK,{});delete e[examId];store.set(EK,e);
+    var r=store.get(RK,{});delete r[examId];store.set(RK,r);
+    if(gExam===examId)gExam=null;
+  }
+  function fbErr(e){var m=e&&e.message;return m==='signin'?'Chưa đăng nhập Google. Đăng nhập ở khung Thu bài rồi thử lại.':m==='403'?'Tài khoản đang đăng nhập không có quyền xóa. Kiểm tra email giáo viên trong Rules của Firestore.':'Không kết nối được Firebase ('+esc(m||e)+').';}
+  function askRemoveExam(examId,title){
+    modal({title:'Gỡ đề “'+title+'”?',body:'<p><b>Chỉ gỡ khỏi máy:</b> đề và bảng điểm của đề biến mất khỏi trang này, bài trên Firebase vẫn giữ. Muốn chấm lại thì mở lại file đề ở tab Soạn đề.</p><p><b>Gỡ và xóa bài trên Firebase:</b> xóa vĩnh viễn mọi bài học sinh đã nộp cho đề này. Dùng khi đề chỉ để thử, hoặc đã lưu điểm xong.</p>',
+      actions:[{label:'Hủy'},{label:'Chỉ gỡ khỏi máy',onClick:function(){removeExamLocal(examId);renderGrade();setMsg('Đã gỡ đề “'+title+'” khỏi máy này.',true);}},
+        {label:'Gỡ và xóa bài trên Firebase',kind:'danger',onClick:function(){
+          setMsg('Đang kiểm tra bài trên Firebase…',true);
+          fbListDocs(examId).then(function(x){
+            var n=x.names.length;
+            if(!n){removeExamLocal(examId);renderGrade();setMsg('Firebase không có bài nào của đề này. Đã gỡ đề khỏi máy.',true);return;}
+            modal({title:'Xóa vĩnh viễn '+n+' bài?',body:'<p>Toàn bộ <b>'+n+' bài</b> học sinh đã nộp cho đề “'+esc(title)+'” sẽ bị xóa khỏi Firebase và không khôi phục được.</p><p class="hint">Nếu cần giữ điểm, bấm Hủy rồi dùng “Sao chép bảng” hoặc “Tải file CSV” trước.</p>',
+              actions:[{label:'Hủy',onClick:function(){setMsg('Chưa xóa gì.',false);}},{label:'Xóa '+n+' bài',kind:'danger',onClick:function(){
+                fbDeleteNames(x.names,x.tok).then(function(d){removeExamLocal(examId);renderGrade();setMsg('Đã xóa '+d+' bài trên Firebase và gỡ đề “'+title+'” khỏi máy.',true);},
+                  function(e){renderGrade();setMsg('Xóa chưa xong: '+fbErr(e).replace(/<[^>]+>/g,''),false);});
+              }}]});
+          },function(e){modal({title:'Chưa xóa được trên Firebase',body:'<p>'+fbErr(e)+'</p>',actions:[{label:'Đóng'}]});setMsg('Chưa xóa gì.',false);});
+        }}]});
+  }
   function fbDeleteByCode(examId,code){
     return fbAuth().then(function(auth){
       var u=auth.currentUser;if(!u)throw new Error('signin');
@@ -1073,7 +1119,7 @@ function TeacherApp(){
     var body=main.querySelector('#g-body');
     if(!ids.length){body.innerHTML='<h2>Bảng điểm</h2><div class="empty">Chưa có đề nào. Xuất file đề ở tab Soạn đề, sau đó dán mã kết quả của học sinh vào ô phía trên.</div>';return;}
     var rows=sortRows(rowsFor(gExam,exams,res)),n=rows.length,sc=rows.map(function(x){return x.g.total;});
-    var sel='<div class="field"><label class="lbl" for="g-exam">Đề</label><select class="inp" id="g-exam">'+ids.map(function(id){return '<option value="'+id+'"'+(id===gExam?' selected':'')+'>'+esc(exams[id].title)+' ('+(res[id]||[]).length+' bài)</option>';}).join('')+'</select></div>';
+    var sel='<div class="field"><label class="lbl" for="g-exam">Đề</label><select class="inp" id="g-exam">'+ids.map(function(id){return '<option value="'+id+'"'+(id===gExam?' selected':'')+'>'+esc(exams[id].title)+' ('+(res[id]||[]).length+' bài)</option>';}).join('')+'</select><div class="row" style="margin-top:8px"><button type="button" class="btn sm danger" id="g-rmexam">Gỡ đề này khỏi máy</button><span class="hint" style="margin:0">Đề đã gỡ sẽ không còn trong danh sách và không bị tải bài nữa.</span></div></div>';
     if(!n){body.innerHTML='<h2>Bảng điểm</h2>'+sel+'<div class="empty">Đề này chưa có bài nộp. Dán mã kết quả học sinh gửi vào ô phía trên.</div>';bindSel();return;}
     function sh(k,label){var on=sortBy.k===k,ar=on?(sortBy.d>0?'▲':'▼'):'↕';return '<th aria-sort="'+(on?(sortBy.d>0?'ascending':'descending'):'none')+'"><button type="button" class="sort'+(on?' on':'')+'" data-sort="'+k+'">'+label+' <span class="ar">'+ar+'</span></button></th>';}
     var avg=sc.reduce(function(a,b){return a+b;},0)/n;
@@ -1101,7 +1147,7 @@ function TeacherApp(){
     body.querySelector('#g-clear').onclick=function(){modal({title:'Xóa bảng điểm?',body:'<p>Xóa '+n+' bài của đề “'+esc(exams[gExam].title)+'” khỏi trình duyệt này. Bài trên Firebase không bị xóa: bấm “Tải bài nộp từ Firebase” sẽ tải lại. Muốn xóa hẳn bài nào, dùng nút Xóa ở cuối dòng của bài đó.</p>',actions:[{label:'Hủy'},{label:'Xóa',kind:'danger',onClick:function(){var r2=store.get(RK,{});delete r2[gExam];store.set(RK,r2);renderGrade();}}]});};
     body.querySelectorAll('[data-sort]').forEach(function(b){b.onclick=function(){var k=b.dataset.sort;sortBy=sortBy.k===k?{k:k,d:-sortBy.d}:{k:k,d:(k==='score'||k==='at')?-1:1};store.set(SORTK,sortBy);drawBook(exams,store.get(RK,{}),ids);};});
     body.querySelectorAll('.del').forEach(function(b){b.onclick=function(){var r=(res[gExam]||[]).find(function(x){return x.code===b.dataset.code;});if(r)askDelete(gExam,r,exams[gExam].title);};});
-    function bindSel(){var s=body.querySelector('#g-exam');if(s)s.onchange=function(){gExam=s.value;drawBook(store.get(EK,{}),store.get(RK,{}),ids);};}
+    function bindSel(){var rb=body.querySelector('#g-rmexam');if(rb)rb.onclick=function(){askRemoveExam(gExam,exams[gExam].title);};var s=body.querySelector('#g-exam');if(s)s.onchange=function(){gExam=s.value;drawBook(store.get(EK,{}),store.get(RK,{}),ids);};}
   }
 
   function renderHelp(){
