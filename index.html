@@ -445,19 +445,63 @@ function saveFile(filename,data,mime){
 /* ---------- document viewer (PDF / images) ---------- */
 var pdfjsP=null;
 function loadScript(src){return new Promise(function(res,rej){var s=document.createElement('script');s.src=src;s.onload=res;s.onerror=function(){rej(new Error('không tải được '+src.split('/').pop()));};document.head.appendChild(s);});}
+function trimCanvas(c){
+  var w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data,step=2;
+  function dark(i){return (d[i]*0.3+d[i+1]*0.59+d[i+2]*0.11)<215;}
+  function rowInk(y){var n=0;for(var x=0;x<w;x+=step)if(dark((y*w+x)*4)&&++n>3)return true;return false;}
+  function colInk(x,y0,y1){var n=0;for(var y=y0;y<y1;y+=step)if(dark((y*w+x)*4)&&++n>3)return true;return false;}
+  var t=0,b=h-1,l=0,r=w-1;
+  while(t<h&&!rowInk(t))t++;while(b>t&&!rowInk(b))b--;
+  if(t>=b)return {url:c.toDataURL('image/jpeg',0.82),ratio:1};
+  while(l<w&&!colInk(l,t,b))l++;while(r>l&&!colInk(r,t,b))r--;
+  var pad=Math.round(w*0.025);t=Math.max(0,t-pad);b=Math.min(h-1,b+pad);l=Math.max(0,l-pad);r=Math.min(w-1,r+pad);
+  var cw=r-l+1,ch=b-t+1;
+  if(cw>w*0.97&&ch>h*0.97)return {url:c.toDataURL('image/jpeg',0.82),ratio:1};
+  var o=document.createElement('canvas');o.width=cw;o.height=ch;var x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cw,ch);x.drawImage(c,l,t,cw,ch,0,0,cw,ch);
+  return {url:o.toDataURL('image/jpeg',0.82),ratio:cw/w};
+}
+function imgToCanvas(src){return new Promise(function(res,rej){var im=new Image();im.onload=function(){var c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0);res(c);};im.onerror=rej;im.src=src;});}
+/* đổi đề (PDF hoặc ảnh) thành ảnh đã cắt lề trắng: chữ hiện to hơn trên điện thoại, không cần trình đọc PDF */
+function prepareFiles(files,onStep){
+  if(!files||files.prepared)return Promise.resolve(files);
+  var out=[],ratios=[],pageMm=210;
+  function done(){var r=ratios.length?ratios.reduce(function(a,b){return a+b;},0)/ratios.length:1;return {kind:'img',items:out,pw:Math.round(pageMm*r),prepared:true,name:files.name,size:out.reduce(function(s,u){return s+u.length*0.75;},0)};}
+  if(files.kind==='pdf'){
+    return loadPdfJs().then(function(lib){return lib.getDocument({data:dataUrlBytes(files.items[0])}).promise;}).then(function(doc){
+      var n=1;
+      function next(){
+        if(n>doc.numPages)return done();
+        return doc.getPage(n).then(function(page){
+          var v0=page.getViewport({scale:1});if(n===1)pageMm=v0.width/72*25.4;
+          var vp=page.getViewport({scale:1400/v0.width}),c=document.createElement('canvas');c.width=Math.floor(vp.width);c.height=Math.floor(vp.height);
+          var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+          return page.render({canvasContext:x,viewport:vp}).promise.then(function(){var t=trimCanvas(c);out.push(t.url);ratios.push(t.ratio);if(onStep)onStep(n,doc.numPages);n++;return next();});
+        });
+      }
+      return next();
+    });
+  }
+  var i=0;
+  function nextImg(){
+    if(i>=files.items.length)return Promise.resolve(done());
+    return imgToCanvas(files.items[i]).then(function(c){var t=trimCanvas(c);out.push(t.url);ratios.push(t.ratio);i++;if(onStep)onStep(i,files.items.length);return nextImg();});
+  }
+  return nextImg();
+}
 function loadPdfJs(){
   if(!pdfjsP){pdfjsP=(window.pdfjsLib?Promise.resolve():loadScript(PDFJS)).then(function(){return window.pdfjsWorker?null:loadScript(PDFW);}).then(function(){window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFW;return window.pdfjsLib;});
     pdfjsP.catch(function(){pdfjsP=null;});}
   return pdfjsP;
 }
-function DocViewer(host,files,onZoom){
-  var zoom=1,pdf=null,token=0,lastW=0;
+function DocViewer(host,files,onZoom,zkey){
+  var zoom=zkey?Math.min(3,Math.max(0.5,+store.get(zkey,1)||1)):1,pdf=null,token=0,lastW=0;
   host.innerHTML='<div class="doc-pages"></div>';
   var pages=host.firstChild;
   function render(){
     var my=++token;
     if(!files||!files.items||!files.items.length){pages.innerHTML='<div class="doc-empty">Chưa có file đề.</div>';return;}
-    var W=Math.max(260,host.clientWidth-32)*zoom;lastW=host.clientWidth;
+    var base=Math.max(260,host.clientWidth-32);if(files.pw)base=Math.min(base,files.pw*3.78*1.15);
+    var W=base*zoom;lastW=host.clientWidth;
     if(files.kind==='img'){
       pages.innerHTML=files.items.map(function(src,i){return '<img class="doc-page" style="width:'+Math.round(W)+'px" src="'+src+'" alt="Trang '+(i+1)+'">';}).join('');return;
     }
@@ -484,7 +528,8 @@ function DocViewer(host,files,onZoom){
   var rt,ro=null;
   if(window.ResizeObserver){ro=new ResizeObserver(function(){if(Math.abs(host.clientWidth-lastW)<4||!host.clientWidth)return;clearTimeout(rt);rt=setTimeout(render,200);});ro.observe(host);}
   return {
-    zoomBy:function(d){zoom=Math.round(Math.min(3,Math.max(0.5,zoom+d))*10)/10;render();if(onZoom)onZoom(zoom);},
+    zoomBy:function(d){zoom=Math.round(Math.min(3,Math.max(0.5,zoom+d))*10)/10;if(zkey)store.set(zkey,zoom);render();if(onZoom)onZoom(zoom);},
+    zoom:function(){return zoom;},
     destroy:function(){token++;if(ro)ro.disconnect();}
   };
 }
@@ -656,7 +701,8 @@ function StudentApp(exam,opt){
     function setView(v){body.dataset.view=v;mount.querySelectorAll('.seg button').forEach(function(b){var on=b.dataset.view===v;b.classList.toggle('on',on);b.setAttribute('aria-selected',on?'true':'false');});}
     setView(body.dataset.view);
     mount.querySelectorAll('.seg button').forEach(function(b){b.onclick=function(){setView(b.dataset.view);};});
-    viewer=DocViewer(mount.querySelector('#doc-host'),exam.files,function(z){mount.querySelector('#zv').textContent=Math.round(z*100)+'%';});
+    viewer=DocViewer(mount.querySelector('#doc-host'),exam.files,function(z){mount.querySelector('#zv').textContent=Math.round(z*100)+'%';},'pt_zoom');
+    mount.querySelector('#zv').textContent=Math.round(viewer.zoom()*100)+'%';
     mount.querySelectorAll('[data-z]').forEach(function(b){b.onclick=function(){viewer.zoomBy(+b.dataset.z);};});
     var sheet=Sheet(mount.querySelector('#sheet-host'),{ans:st.ans,mode:review?'review':'answer',key:key,show:exam.show,flags:st.flags,
       onChange:function(){save();refresh();},onFlag:function(){save();refresh();}});
@@ -853,7 +899,7 @@ function TeacherApp(){
       var r=new FileReader();r.onload=function(){
         var m=/<script type="application\/json" id="exam-data">([\s\S]*?)<\/script>/.exec(r.result);
         try{if(!m)throw 0;var ex=JSON.parse(m[1]);var k=dec(ex.k,'pt:'+ex.id);
-          T={id:ex.id,title:ex.title||'',dur:ex.dur||45,show:!!ex.show,tabw:!!ex.tabw,fb:!!ex.fb,key:k};files={kind:ex.files.kind,items:ex.files.items,name:f.name,size:f.size};
+          T={id:ex.id,title:ex.title||'',dur:ex.dur||45,show:!!ex.show,tabw:!!ex.tabw,fb:!!ex.fb,key:k};files={kind:ex.files.kind,items:ex.files.items,pw:ex.files.pw,prepared:ex.files.kind==='img'&&!!ex.files.pw,name:f.name,size:f.size};
           saveDraft();rememberExam(ex);render();toast('Đã mở lại đề “'+(ex.title||f.name)+'”. Sửa xong bấm Xuất file để tạo bản mới.');
         }catch(x){toast('File này không phải file đề do trang này xuất ra.');}
       };r.readAsText(f);};
@@ -908,7 +954,7 @@ function TeacherApp(){
     });
   }
 
-  function buildExam(){return {v:1,id:T.id,title:T.title.trim()||'Đề kiểm tra',dur:T.dur,show:!!T.show,tabw:!!T.tabw,files:{kind:files.kind,items:files.items},k:enc(T.key,'pt:'+T.id),fb:T.fb!==false?{p:fbCfg().projectId,k:fbCfg().apiKey}:null};}
+  function buildExam(){return {v:1,id:T.id,title:T.title.trim()||'Đề kiểm tra',dur:T.dur,show:!!T.show,tabw:!!T.tabw,files:{kind:files.kind,items:files.items,pw:files.pw||undefined},k:enc(T.key,'pt:'+T.id),fb:T.fb!==false?{p:fbCfg().projectId,k:fbCfg().apiKey}:null};}
   function rememberExam(ex){var all=store.get(EK,{});all[ex.id]={title:ex.title,k:ex.k,dur:ex.dur,at:Date.now()};store.set(EK,all);}
 
   function buildHtml(ex){
@@ -925,6 +971,10 @@ function TeacherApp(){
     if(m.tf.length)miss.push('<li>Phần II thiếu ý '+m.tf.join(', ')+'.</li>');
     if(m.sa.length)miss.push('<li>Phần III thiếu đáp án câu '+m.sa.join(', ')+'.</li>');
     if(miss.length){modal({title:'Chưa xuất được',body:'<ul>'+miss.join('')+'</ul>',actions:[{label:'Bổ sung',kind:'primary'}]});return;}
+    toast('Đang chuẩn bị đề (cắt lề trắng để học sinh đọc rõ trên điện thoại)…');
+    prepareFiles(files,function(i,n){toast('Đang chuẩn bị đề: trang '+i+'/'+n+'…');}).then(function(f){files=f;finishExport();},function(e){toast('Không xử lý được file đề ('+(e&&e.message||e)+'). Kiểm tra kết nối mạng rồi thử lại.','warn');});
+  }
+  function finishExport(){
     var ex=buildExam();rememberExam(ex);
     var name=(ex.title.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'')||'de-thi')+'.html';
     saveFile(name,buildHtml(ex),'text/html').then(function(s){
