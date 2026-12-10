@@ -213,7 +213,14 @@ table.tbl{border-collapse:collapse;width:100%;font-size:.88rem;min-width:760px}
 .seg button{border:0;background:transparent;border-radius:999px;padding:.3em .9em;font-weight:600;color:var(--muted);cursor:pointer}
 .seg button.on{background:var(--sheet);color:var(--ink);box-shadow:0 1px 2px var(--shadow)}
 .banner{background:var(--warn-soft);color:var(--warn);border-bottom:1px solid var(--warn);padding:8px 16px;font-weight:600;font-size:.9rem}
-.xbody{display:grid;grid-template-columns:minmax(0,1fr) 450px;min-height:0}
+.xbody{display:grid;grid-template-columns:minmax(0,1fr) 12px var(--sheetw,450px);min-height:0}
+.split{position:relative;cursor:col-resize;background:var(--line);touch-action:none;-webkit-user-select:none;user-select:none;z-index:4}
+.split::before{content:"";position:absolute;top:0;bottom:0;left:-8px;right:-8px}
+.split::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:44px;margin:-22px 0 0 -2px;border-radius:2px;background:var(--line-strong);box-shadow:-3px 0 0 -1px var(--line-strong),3px 0 0 -1px var(--line-strong)}
+.split:hover,.split.drag,.split:focus-visible{background:var(--pen-soft)}
+.split:hover::after,.split.drag::after{background:var(--pen)}
+.xbody.dragging,.xbody.dragging *{cursor:col-resize!important;-webkit-user-select:none;user-select:none}
+.xbody.dragging .doc-host{pointer-events:none}
 .docpane{position:relative;min-height:0;background:var(--desk)}
 .doc-host{position:absolute;inset:0;overflow:auto}
 .doc-pages{display:flex;flex-direction:column;align-items:center;gap:14px;padding:16px;min-width:min-content}
@@ -223,7 +230,11 @@ table.tbl{border-collapse:collapse;width:100%;font-size:.88rem;min-width:760px}
 .doc-tools button{width:34px;height:34px;border-radius:50%;border:0;background:transparent;cursor:pointer;font-size:1.15rem;line-height:1}
 .doc-tools button:hover{background:var(--soft)}
 .doc-tools span{font:500 .78rem var(--f-mono);min-width:3.4em;text-align:center}
-.sheetpane{overflow:auto;background:var(--sheet);border-left:1px solid var(--line);padding:0 16px 48px;min-height:0}
+.sheetpane{overflow:auto;background:var(--sheet);padding:0 16px 48px;min-height:0;container-type:inline-size}
+@container (max-width:360px){
+  .mc-grid{grid-template-rows:none;grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}
+  .tf-grid{grid-template-columns:minmax(0,1fr)}
+}
 .nav{position:sticky;top:0;z-index:3;background:var(--sheet);padding:12px 0 10px;margin-bottom:14px;border-bottom:1px solid var(--line)}
 .nav-h{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;font-size:.74rem;color:var(--muted);margin-bottom:6px}
 .legend{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -242,8 +253,15 @@ table.tbl{border-collapse:collapse;width:100%;font-size:.88rem;min-width:760px}
 .chip.right{background:var(--ok);border-color:var(--ok);color:var(--on-pen)}
 .chip.wrong{background:var(--bad);border-color:var(--bad);color:var(--on-pen)}
 .chip.flagged::after{content:"";position:absolute;top:-4px;right:-4px;width:9px;height:9px;border-radius:50%;background:var(--warn);border:2px solid var(--sheet)}
+.legend span{white-space:nowrap}
+@media (max-height:520px){
+  .nav{position:static}
+  .xbar{padding-block:6px}
+  .x-sub{display:none}
+}
 @media (max-width:880px){
   .xbody{grid-template-columns:minmax(0,1fr)}
+  .split{display:none}
   .seg{display:flex}
   .xbody[data-view="doc"] .sheetpane{display:none}
   .xbody[data-view="sheet"] .docpane{display:none}
@@ -688,9 +706,27 @@ function StudentApp(exam,opt){
       '<div class="prog"><b id="prog-n">0</b>/'+TOTALQ+' câu</div><div class="timer" id="timer" role="timer" aria-live="off">--:--</div><button type="button" class="btn primary" data-act="submit">Nộp bài</button>')+exitBtn()+'</div></header>'+
       '<div class="banner" id="warn5" hidden>Còn 5 phút. Kiểm tra các câu chưa làm rồi nộp bài.</div>'+
       '<div class="xbody" data-view="'+(narrow?'doc':'sheet')+'"><section class="docpane"><div class="doc-host" id="doc-host"></div><div class="doc-tools"><button type="button" data-z="-0.2" aria-label="Thu nhỏ đề">&minus;</button><span id="zv">100%</span><button type="button" data-z="0.2" aria-label="Phóng to đề">+</button></div></section>'+
-      '<aside class="sheetpane" id="sheetpane"><div class="nav" id="nav"></div><div id="sheet-host"></div></aside></div></div>';
+      '<div class="split" role="separator" aria-orientation="vertical" aria-label="Kéo để chia lại bề rộng đề và phiếu trả lời" tabindex="0" title="Kéo để chỉnh bề rộng · bấm đúp để đặt lại"></div><aside class="sheetpane" id="sheetpane"><div class="nav" id="nav"></div><div id="sheet-host"></div></aside></div></div>';
     bindExit();
     var body=mount.querySelector('.xbody'),nav=mount.querySelector('#nav');
+    (function(){
+      var sp=body.querySelector('.split');if(!sp)return;
+      var MIN=280,DEF=450;
+      function clamp(w){var tot=body.clientWidth||window.innerWidth;return Math.round(Math.max(MIN,Math.min(w,tot-12-220)));}
+      function set(w,save){w=clamp(w);body.style.setProperty('--sheetw',w+'px');sp.setAttribute('aria-valuenow',w);if(save)store.set('pt_sheetw',w);}
+      var saved=+store.get('pt_sheetw',0);if(saved)set(saved);
+      var dragging=false;
+      function at(x){var r=body.getBoundingClientRect();set(r.right-x-6,false);}
+      sp.addEventListener('pointerdown',function(e){dragging=true;sp.setPointerCapture(e.pointerId);sp.classList.add('drag');body.classList.add('dragging');e.preventDefault();});
+      sp.addEventListener('pointermove',function(e){if(dragging)at(e.clientX);});
+      function end(e){if(!dragging)return;dragging=false;sp.classList.remove('drag');body.classList.remove('dragging');
+        var w=parseInt(getComputedStyle(body).getPropertyValue('--sheetw'))||DEF;set(w,true);}
+      sp.addEventListener('pointerup',end);sp.addEventListener('pointercancel',end);
+      sp.addEventListener('dblclick',function(){body.style.removeProperty('--sheetw');store.del('pt_sheetw');});
+      sp.addEventListener('keydown',function(e){var w=parseInt(getComputedStyle(body).getPropertyValue('--sheetw'))||DEF;
+        if(e.key==='ArrowLeft'){set(w+30,true);e.preventDefault();}else if(e.key==='ArrowRight'){set(w-30,true);e.preventDefault();}});
+      window.addEventListener('resize',function(){var w=+store.get('pt_sheetw',0);if(w)set(w);});
+    })();
     function setView(v){body.dataset.view=v;mount.querySelectorAll('.seg button').forEach(function(b){var on=b.dataset.view===v;b.classList.toggle('on',on);b.setAttribute('aria-selected',on?'true':'false');});}
     setView(body.dataset.view);
     mount.querySelectorAll('.seg button').forEach(function(b){b.onclick=function(){setView(b.dataset.view);};});
