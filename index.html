@@ -162,6 +162,8 @@ table.tbl{border-collapse:collapse;width:100%;font-size:.88rem;min-width:760px}
 .mc-row{display:flex;align-items:center;gap:6px;padding:3px 4px;border-radius:8px}
 .qn{font:700 .82rem var(--f-mono);min-width:1.6em;text-align:right}
 .bubs{display:flex;gap:5px}
+.bubs.n5{gap:3px}
+.bubs.n5 .bub{width:26px;height:26px;font-size:.72rem}
 .bub{width:30px;height:30px;flex:none;border-radius:50%;border:1.5px solid var(--rule-line);background:var(--sheet);color:var(--rule);font:700 .78rem var(--f-body);cursor:pointer;display:grid;place-items:center;padding:0;transition:background .12s,color .12s,transform .08s}
 .bub:hover{background:var(--rule-soft)}
 .bub:active{transform:scale(.9)}
@@ -335,10 +337,11 @@ table.tbl{border-collapse:collapse;width:100%;font-size:.88rem;min-width:760px}
 (function(){
 'use strict';
 var NMC=18,NTF=4,NSA=6,TOTALQ=NMC+NTF+NSA,PMC=25,PSA=25;
-var DEF_CFG={mc:18,tf:4,sa:6,pmc:25,psa:25};
+var DEF_CFG={mc:18,tf:4,sa:6,pmc:25,psa:25,no:4};
 function normCfg(c){c=c||{};function n(v,d,lo,hi){v=parseInt(v,10);return isNaN(v)?d:Math.max(lo,Math.min(hi,v));}
-  return {mc:n(c.mc,18,0,40),tf:n(c.tf,4,0,8),sa:n(c.sa,6,0,12),pmc:n(c.pmc,25,5,100),psa:n(c.psa,25,5,200)};}
-function setCfg(c){c=normCfg(c);NMC=c.mc;NTF=c.tf;NSA=c.sa;PMC=c.pmc;PSA=c.psa;TOTALQ=NMC+NTF+NSA;return c;}
+  function f(v,d,lo,hi){v=parseFloat(v);return isNaN(v)?d:Math.round(Math.max(lo,Math.min(hi,v))*10000)/10000;}
+  return {mc:n(c.mc,18,0,60),tf:n(c.tf,4,0,8),sa:n(c.sa,6,0,12),pmc:f(c.pmc,25,1,100),psa:n(c.psa,25,5,200),no:n(c.no,4,4,5)};}
+function setCfg(c){c=normCfg(c);LET=c.no===5?['A','B','C','D','E']:['A','B','C','D'];NMC=c.mc;NTF=c.tf;NSA=c.sa;PMC=c.pmc;PSA=c.psa;TOTALQ=NMC+NTF+NSA;return c;}
 function cfgMax(c){c=normCfg(c);return c.mc*c.pmc+c.tf*100+c.sa*c.psa;}
 function fitAns(a){var b=emptyAns();if(!a)return b;
   for(var i=0;i<NMC;i++)b.mc[i]=(a.mc&&a.mc[i])||'';
@@ -396,7 +399,7 @@ function saMatch(ans,key){
   });
 }
 function grade(key,a){
-  var mc=key.mc.map(function(k,i){return !!a.mc[i]&&a.mc[i]===k;});
+  var mc=key.mc.map(function(k,i){return k==='*'||(!!a.mc[i]&&a.mc[i]===k);});
   var tf=key.tf.map(function(row,q){return row.map(function(k,i){return a.tf[q][i]!==null&&a.tf[q][i]===k;});});
   var tfn=tf.map(function(r){return r.filter(Boolean).length;});
   var sa=key.sa.map(function(k,i){return saMatch(a.sa[i],k);});
@@ -573,7 +576,7 @@ function Sheet(host,o){
   var h='';
   h+='<section class="part" id="part-mc"'+(NMC?'':' hidden')+'><div class="part-h"><span class="part-no">PHẦN I</span><span class="part-t">Trắc nghiệm nhiều lựa chọn</span><span class="part-pts">'+NMC+' câu · '+fmt(PMC)+' đ/câu</span></div><div class="mc-grid" style="--mcrows:'+Math.ceil(NMC/2)+'">';
   for(var i=0;i<NMC;i++){
-    h+='<div class="mc-row" id="q-mc-'+i+'"><span class="qn">'+(i+1)+'</span><div class="bubs">';
+    h+='<div class="mc-row" id="q-mc-'+i+'"><span class="qn">'+(i+1)+'</span><div class="bubs'+(LET.length>4?' n5':'')+'">';
     LET.forEach(function(L){h+='<button type="button" class="bub" data-k="mc" data-q="'+i+'" data-v="'+L+'" aria-label="Câu '+(i+1)+' đáp án '+L+'">'+L+'</button>';});
     h+='</div>'+flag('mc-'+i)+'</div>';
   }
@@ -685,7 +688,7 @@ function StudentApp(exam,opt){
     cleanup();
     mount.innerHTML='<div class="center-wrap"><div class="card">'+
       '<div class="eyebrow">'+(preview?'Xem thử · giao diện học sinh':'Đề kiểm tra')+'</div><h1 class="h1">'+esc(exam.title||'Đề kiểm tra')+'</h1>'+
-      '<dl class="facts"><div><dt>Thời gian</dt><dd>'+exam.dur+' phút</dd></div><div><dt>Phần I</dt><dd>'+NMC+' câu ABCD</dd></div><div><dt>Phần II</dt><dd>'+NTF+' câu Đúng/Sai</dd></div><div><dt>Phần III</dt><dd>'+NSA+' câu điền số</dd></div></dl>'+
+      '<dl class="facts"><div><dt>Thời gian</dt><dd>'+exam.dur+' phút</dd></div><div><dt>Phần I</dt><dd>'+NMC+' câu '+LET.join('')+'</dd></div>'+(NTF?'<div><dt>Phần II</dt><dd>'+NTF+' câu Đúng/Sai</dd></div>':'')+''+(NSA?'<div><dt>Phần III</dt><dd>'+NSA+' câu điền số</dd></div>':'')+'</dl>'+
       '<form id="start-form" novalidate><div class="two"><div class="field"><label class="lbl" for="st-name">Họ và tên</label><input class="inp" id="st-name" autocomplete="name" value="'+esc(st.name)+'"></div>'+
       '<div class="field"><label class="lbl" for="st-cls">Lớp</label><input class="inp" id="st-cls" value="'+esc(st.cls)+'"></div></div>'+
       '<ul class="rules"><li>Đồng hồ <b>bắt đầu chạy khi bấm “Bắt đầu làm bài”</b> và vẫn chạy nếu tải lại trang.</li>'+
@@ -897,7 +900,7 @@ function TeacherApp(){
       '<div class="field"><label class="lbl" for="t-dur">Thời gian làm bài (phút)</label><div class="dur"><input class="inp" id="t-dur" type="number" min="1" max="300" value="'+T.dur+'">'+
       [15,45,50,90].map(function(m){return '<button type="button" class="pill" data-dur="'+m+'">'+m+'′</button>';}).join('')+'</div></div>'+
       '<div class="field"><label class="lbl" for="t-struct">Cấu trúc đề</label><select class="inp" id="t-struct"><option value="18-4-6-25-25">THPT 2025: 18 ABCD · 4 Đúng/Sai · 6 trả lời ngắn (0,25 đ)</option><option value="16-4-4-25-50">16 ABCD · 4 Đúng/Sai · 4 trả lời ngắn (0,5 đ)</option><option value="custom">Tùy chỉnh…</option></select>'+
-      '<div class="struct" id="t-struct-c"><label>Phần I<input class="inp" type="number" id="c-mc" min="0" max="40"></label><label>Phần II<input class="inp" type="number" id="c-tf" min="0" max="8"></label><label>Phần III<input class="inp" type="number" id="c-sa" min="0" max="12"></label><label>Điểm/câu P.I<input class="inp" type="text" id="c-pmc" inputmode="decimal"></label><label>Điểm/câu P.III<input class="inp" type="text" id="c-psa" inputmode="decimal"></label></div>'+
+      '<div class="struct" id="t-struct-c"><label>Phần I<input class="inp" type="number" id="c-mc" min="0" max="60"></label><label>Số phương án P.I<select class="inp" id="c-no"><option value="4">4 (A–D)</option><option value="5">5 (A–E)</option></select></label><label>Phần II<input class="inp" type="number" id="c-tf" min="0" max="8"></label><label>Phần III<input class="inp" type="number" id="c-sa" min="0" max="12"></label><label>Điểm/câu P.I<input class="inp" type="text" id="c-pmc" inputmode="decimal"></label><label>Điểm/câu P.III<input class="inp" type="text" id="c-psa" inputmode="decimal"></label></div>'+
       '<p class="hint" id="t-struct-sum"></p></div>'+
       '<label class="sw"><input type="checkbox" id="t-show"'+(T.show?' checked':'')+'><span>Hiện đáp án đúng sau khi nộp<small>Tắt nếu đề còn dùng cho lớp khác. Câu sai vẫn luôn được báo.</small></span></label>'+
       '<label class="sw"><input type="checkbox" id="t-tabw"'+(T.tabw?' checked':'')+'><span>Cảnh báo khi học sinh rời trang làm bài<small>Số lần rời trang được ghi vào mã kết quả.</small></span></label>'+
@@ -938,23 +941,23 @@ function TeacherApp(){
     keySheet=Sheet($('#key-sheet'),{ans:T.key,mode:'key',onChange:function(){saveDraft();keyStatus();}});
     (function(){
       var sel=$('#t-struct'),box=$('#t-struct-c'),sum=$('#t-struct-sum'),c=T.cfg;
-      var code=[c.mc,c.tf,c.sa,c.pmc,c.psa].join('-');
+      var code=(c.no===5?'x':'')+[c.mc,c.tf,c.sa,c.pmc,c.psa].join('-');
       sel.value=[].some.call(sel.options,function(o){return o.value===code;})?code:'custom';
-      function fill(){$('#c-mc').value=c.mc;$('#c-tf').value=c.tf;$('#c-sa').value=c.sa;$('#c-pmc').value=fmt(c.pmc);$('#c-psa').value=fmt(c.psa);}
+      function fill(){$('#c-mc').value=c.mc;$('#c-no').value=c.no||4;$('#c-tf').value=c.tf;$('#c-sa').value=c.sa;$('#c-pmc').value=fmt(c.pmc);$('#c-psa').value=fmt(c.psa);}
       function show(){box.hidden=sel.value!=='custom';var m=cfgMax(T.cfg);
-        sum.innerHTML='Tổng '+TOTALQ+' câu · điểm tối đa <b>'+fmt(m)+'</b>'+(m!==1000?' <span class="badge warn">chưa bằng 10</span>':'');}
+        sum.innerHTML='Tổng '+TOTALQ+' câu · điểm tối đa <b>'+fmt(m)+'</b>'+(Math.abs(m-1000)>0.5?' <span class="badge warn">chưa bằng 10</span>':'');}
       function apply(nc){var old=JSON.stringify(T.cfg);T.cfg=setCfg(nc);if(JSON.stringify(T.cfg)===old){show();return;}
         T.key=fitAns(T.key);saveDraft();render();}
       fill();show();
       sel.onchange=function(){if(sel.value==='custom'){box.hidden=false;return;}var v=sel.value.split('-').map(Number);apply({mc:v[0],tf:v[1],sa:v[2],pmc:v[3],psa:v[4]});};
-      function pt(v){return Math.round(parseFloat(String(v).replace(',','.'))*100);}
-      ['c-mc','c-tf','c-sa','c-pmc','c-psa'].forEach(function(id){$('#'+id).onchange=function(){
-        apply({mc:$('#c-mc').value,tf:$('#c-tf').value,sa:$('#c-sa').value,pmc:pt($('#c-pmc').value),psa:pt($('#c-psa').value)});};});
+      function pt(v){return Math.round(parseFloat(String(v).replace(',','.'))*10000)/100;}
+      ['c-mc','c-no','c-tf','c-sa','c-pmc','c-psa'].forEach(function(id){$('#'+id).onchange=function(){
+        apply({mc:$('#c-mc').value,no:$('#c-no').value,tf:$('#c-tf').value,sa:$('#c-sa').value,pmc:pt($('#c-pmc').value),psa:pt($('#c-psa').value)});};});
     })();
     keyStatus();
 
     $('#qk-apply').onclick=function(){
-      var mc=$('#qk-mc').value.toUpperCase().replace(/[^ABCD]/g,''),tf=$('#qk-tf').value.toUpperCase().replace(/[^ĐDSTF]/g,''),sa=$('#qk-sa').value.trim(),n=0;
+      var mc=$('#qk-mc').value.toUpperCase().replace(/[^ABCDE*]/g,''),tf=$('#qk-tf').value.toUpperCase().replace(/[^ĐDSTF]/g,''),sa=$('#qk-sa').value.trim(),n=0;
       if(mc){mc.split('').slice(0,NMC).forEach(function(c,i){T.key.mc[i]=c;});n++;}
       if(tf){tf.split('').slice(0,NTF*4).forEach(function(c,i){T.key.tf[Math.floor(i/4)][i%4]=(c==='Đ'||c==='D'||c==='T');});n++;}
       if(sa){sa.split(/[\s|;]+/).filter(Boolean).slice(0,NSA).forEach(function(v,i){T.key.sa[i]=normSA(v);});n++;}
