@@ -126,13 +126,19 @@ h1,h2,h3{text-wrap:balance}
 .hist .b span{position:absolute;top:-18px;left:0;right:0;text-align:center;font:500 .72rem var(--f-mono);color:var(--muted)}
 .hist-x{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;font:500 .68rem var(--f-mono);color:var(--muted);text-align:center;margin-top:4px}
 .qstats{display:grid;gap:5px;max-height:420px;overflow:auto;padding-right:4px}
-.qs{display:grid;grid-template-columns:4.2em minmax(0,1fr) 3.2em;gap:8px;align-items:center;font-size:.8rem}
+.qs{display:grid;grid-template-columns:4.2em minmax(0,1fr) 4.4em;gap:8px;align-items:center;font-size:.8rem}
 .qs .n{font-family:var(--f-mono);color:var(--muted)}
 .qs .tr{height:10px;background:var(--soft);border-radius:5px;overflow:hidden;border:1px solid var(--line)}
 .qs .fl{height:100%;background:var(--ok)}
 .qs.lo .fl{background:var(--bad)}
 .qs.mid .fl{background:var(--warn)}
 .qs .v{font-family:var(--f-mono);text-align:right;font-variant-numeric:tabular-nums}
+.qs .v.qw{min-width:44px;text-align:right;color:var(--muted)}.qs .v.qw.has{color:var(--bad);font-weight:700}
+.qbad{color:var(--bad);font-weight:700;font-size:.9em}
+.qit{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)}
+.qdist{font-size:.9rem;margin-top:4px;color:var(--muted)}.qd{display:inline-block;margin-right:10px;color:var(--ink)}
+.qwho{font-size:.88rem;margin-top:4px}.qwho summary{cursor:pointer;color:var(--pen)}.qwho div{padding:4px 0 0 14px;color:var(--muted)}
+.seg-sm{display:flex;gap:6px;margin-top:8px}.seg-sm .btn.on{background:var(--pen);color:#fff;border-color:var(--pen)}
 .nm-btn{all:unset;cursor:pointer;color:var(--pen);font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;border-radius:3px}
 .nm-btn:hover{text-decoration-thickness:2px}.nm-btn:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
 .modal.rv{max-width:820px;max-height:92vh;padding:0;display:flex;flex-direction:column}
@@ -1274,13 +1280,14 @@ function TeacherApp(){
     var avg=sc.reduce(function(a,b){return a+b;},0)/n;
     var bins=Array(10).fill(0);sc.forEach(function(s){bins[Math.min(9,Math.floor(s/100))]++;});var mx=Math.max.apply(null,bins)||1;
     var qs=[];
-    for(var i=0;i<NMC;i++){var c=rows.filter(function(x){return x.g.mc[i];}).length;qs.push(['I.'+(i+1),c/n]);}
-    for(var q=0;q<NTF;q++){var t=0;rows.forEach(function(x){t+=x.g.tfn[q];});qs.push(['II.'+(q+1),t/(4*n)]);}
-    for(var k=0;k<NSA;k++){var c2=rows.filter(function(x){return x.g.sa[k];}).length;qs.push(['III.'+(k+1),c2/n]);}
+    for(var i=0;i<NMC;i++){var c=rows.filter(function(x){return x.g.mc[i];}).length;qs.push(['I.'+(i+1),c/n,n-c]);}
+    for(var q=0;q<NTF;q++){var t=0,wq=0;rows.forEach(function(x){t+=x.g.tfn[q];if(x.g.tfn[q]<4)wq++;});qs.push(['II.'+(q+1),t/(4*n),wq]);}
+    for(var k=0;k<NSA;k++){var c2=rows.filter(function(x){return x.g.sa[k];}).length;qs.push(['III.'+(k+1),c2/n,n-c2]);}
+    var nWrongQ=qs.filter(function(x){return x[2]>0;}).length;
     body.innerHTML='<h2>Bảng điểm</h2>'+sel+
       '<dl class="tiles"><div><dt>Số bài</dt><dd>'+n+'</dd></div><div><dt>Điểm TB</dt><dd>'+fmt(Math.round(avg))+'</dd></div><div><dt>Cao nhất</dt><dd>'+fmt(Math.max.apply(null,sc))+'</dd></div><div><dt>Thấp nhất</dt><dd>'+fmt(Math.min.apply(null,sc))+'</dd></div></dl>'+
       '<div class="g-two"><div><div class="lbl">Phổ điểm</div><div class="hist">'+bins.map(function(b){return '<div class="b" style="height:'+(b/mx*100)+'%"><span>'+(b||'')+'</span></div>';}).join('')+'</div><div class="hist-x">'+bins.map(function(_,i){return '<span>'+i+'–'+(i+1)+'</span>';}).join('')+'</div></div>'+
-      '<div><div class="lbl">Tỉ lệ làm đúng từng câu</div><div class="qstats">'+qs.map(function(x){var p=Math.round(x[1]*100);return '<div class="qs '+(p<40?'lo':p<70?'mid':'')+'"><span class="n">'+x[0]+'</span><span class="tr"><span class="fl" style="display:block;width:'+p+'%"></span></span><span class="v">'+p+'%</span></div>';}).join('')+'</div><p class="hint">Phần II tính theo tỉ lệ ý đúng. Đỏ: dưới 40%.</p></div></div>'+
+      '<div><div class="lbl">Số học sinh sai từng câu</div><button type="button" class="btn sm primary" id="g-qwrong" style="margin:2px 0 10px"'+(nWrongQ?'':' disabled')+'>'+(nWrongQ?'Xem '+nWrongQ+' câu có học sinh sai (kèm đề và đáp án)':'Không có câu nào bị sai')+'</button><div class="qstats">'+qs.map(function(x){var p=Math.round(x[1]*100);return '<div class="qs '+(p<40?'lo':p<70?'mid':'')+'"><span class="n">'+x[0]+'</span><span class="tr"><span class="fl" style="display:block;width:'+p+'%"></span></span><span class="v qw'+(x[2]?' has':'')+'">'+(x[2]?x[2]+' sai':'—')+'</span></div>';}).join('')+'</div><p class="hint">Số học sinh làm sai trên '+n+' bài (Phần II: sai ít nhất 1 ý). Thanh xanh là tỉ lệ đúng; đỏ: đúng dưới 40%.</p></div></div>'+
       '<div class="row" style="margin:20px 0 10px"><button type="button" class="btn sm" id="g-copy">Sao chép bảng (dán vào Excel/Sheets)</button><button type="button" class="btn sm" id="g-csv">Tải file CSV</button><button type="button" class="btn sm danger" id="g-clear">Xóa bảng điểm trên máy này</button></div>'+
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>#</th>'+sh('name','Họ tên')+sh('cls','Lớp')+sh('score','Điểm')+'<th>P.I</th><th>P.II</th><th>P.III</th><th>Thời gian</th><th>Rời trang</th>'+sh('at','Nộp lúc')+'<th class="del-h"><span class="sr">Xóa</span></th></tr></thead><tbody>'+
       rows.map(function(x,i){var r=x.r;return '<tr><td class="num">'+(i+1)+'</td><td><button type="button" class="nm-btn" data-code="'+esc(r.code)+'" title="Xem các câu sai">'+esc(r.n||'(không tên)')+'</button>'+(r.ok?'':' <span class="badge bad" title="Mã không khớp với đề, có thể đã bị sửa">mã lạ</span>')+'</td><td>'+esc(r.c)+'</td><td class="num sc">'+fmt(x.g.total)+'</td><td class="num">'+fmt(x.g.pMC)+'</td><td class="num">'+fmt(x.g.pTF)+'</td><td class="num">'+fmt(x.g.pSA)+'</td><td class="num">'+mmss(r.u||0)+(r.o?' <span class="badge warn">hết giờ</span>':'')+'</td><td class="num">'+(r.x?'<span class="badge '+(r.x>=3?'bad':'warn')+'">'+r.x+'</span>':'0')+'</td><td class="num">'+whenS(r.at)+'</td><td class="del-c"><button type="button" class="btn sm danger del" data-code="'+esc(r.code)+'" aria-label="Xóa bài của '+esc(r.n)+'">Xóa</button></td></tr>';}).join('')+
@@ -1295,6 +1302,7 @@ function TeacherApp(){
     body.querySelector('#g-csv').onclick=function(){saveFile('bang-diem-'+gExam+'.csv','﻿'+table(','),'text/csv').then(function(s){if(s==='error')toast('Không tải được file ở khung xem này. Dùng nút Sao chép bảng.');});};
     body.querySelector('#g-clear').onclick=function(){modal({title:'Xóa bảng điểm?',body:'<p>Xóa '+n+' bài của đề “'+esc(exams[gExam].title)+'” khỏi trình duyệt này. Bài trên Firebase không bị xóa: bấm “Tải bài nộp từ Firebase” sẽ tải lại. Muốn xóa hẳn bài nào, dùng nút Xóa ở cuối dòng của bài đó.</p>',actions:[{label:'Hủy'},{label:'Xóa',kind:'danger',onClick:function(){var r2=store.get(RK,{});delete r2[gExam];store.set(RK,r2);renderGrade();}}]});};
     body.querySelectorAll('[data-sort]').forEach(function(b){b.onclick=function(){var k=b.dataset.sort;sortBy=sortBy.k===k?{k:k,d:-sortBy.d}:{k:k,d:(k==='score'||k==='at')?-1:1};store.set(SORTK,sortBy);drawBook(exams,store.get(RK,{}),ids);};});
+    var qwb=body.querySelector('#g-qwrong');if(qwb)qwb.onclick=function(){openQStats(gExam,rows);};
     body.querySelectorAll('.nm-btn').forEach(function(b){b.onclick=function(){var x=rows.find(function(y){return y.r.code===b.dataset.code;});if(x)openReview(gExam,x);};});
     body.querySelectorAll('.del').forEach(function(b){b.onclick=function(){var r=(res[gExam]||[]).find(function(x){return x.code===b.dataset.code;});if(r)askDelete(gExam,r,exams[gExam].title);};});
     function bindSel(){var rb=body.querySelector('#g-rmexam');if(rb)rb.onclick=function(){askRemoveExam(gExam,exams[gExam].title);};var s=body.querySelector('#g-exam');if(s)s.onchange=function(){gExam=s.value;drawBook(store.get(EK,{}),store.get(RK,{}),ids);};}
@@ -1370,6 +1378,59 @@ function TeacherApp(){
         close();openReview(examId,x);};rd.readAsText(file);};}
     note.hidden=false;note.textContent='Đang tải hình đề…';
     examFiles(examId).then(fill,function(){fill(null);});
+  }
+
+  /* ----- thống kê câu có học sinh sai ----- */
+  function openQStats(examId,rows){
+    var ex=store.get(EK,{})[examId];if(!ex)return;setCfg(ex.cfg);var key;try{key=dec(ex.k,'pt:'+examId);}catch(e){return;}
+    var n=rows.length,tfw=function(v){return v===true?'Đúng':v===false?'Sai':'bỏ trống';};
+    function names(arr){return arr.map(function(x){return x.r.n||'(không tên)';});}
+    function dist(vals){var m={};vals.forEach(function(v){m[v]=(m[v]||0)+1;});return Object.keys(m).sort(function(a,b){return m[b]-m[a];}).map(function(k){return {v:k,c:m[k]};});}
+    var Q=[];
+    for(var i=0;i<NMC;i++){(function(i){var w=rows.filter(function(x){return !x.g.mc[i];});if(!w.length)return;
+      Q.push({p:'mc',i:i,lab:'Phần I · Câu '+(i+1),w:w.length,key:key.mc[i],dist:dist(w.map(function(x){return x.a.mc[i]||'bỏ trống';})),who:names(w)});})(i);}
+    for(var q=0;q<NTF;q++){(function(q){var w=rows.filter(function(x){return x.g.tfn[q]<4;});if(!w.length)return;var its=[];
+      for(var j=0;j<4;j++){var wj=rows.filter(function(x){return !x.g.tf[q][j];});if(wj.length)its.push({j:j,w:wj.length,key:tfw(key.tf[q][j]),dist:dist(wj.map(function(x){return tfw(x.a.tf[q][j]);})),who:names(wj)});}
+      Q.push({p:'tf',i:q,lab:'Phần II · Câu '+(q+1),w:w.length,its:its});})(q);}
+    for(var k=0;k<NSA;k++){(function(k){var w=rows.filter(function(x){return !x.g.sa[k];});if(!w.length)return;
+      Q.push({p:'sa',i:k,lab:'Phần III · Câu '+(k+1),w:w.length,key:key.sa[k],dist:dist(w.map(function(x){return x.a.sa[k]||'bỏ trống';})),who:names(w)});})(k);}
+    var bg=document.createElement('div');bg.className='modal-bg';
+    bg.innerHTML='<div class="modal rv" role="dialog" aria-modal="true" aria-label="Các câu có học sinh sai"><div class="rv-top"><div><h3>Các câu có học sinh sai</h3><div class="hint" style="margin:0">'+esc(ex.title)+' · '+n+' bài · '+Q.length+' câu có học sinh sai</div><div class="seg-sm" role="group" aria-label="Sắp xếp"><button type="button" class="btn sm on" data-o="q">Theo thứ tự câu</button><button type="button" class="btn sm" data-o="w">Sai nhiều nhất trước</button></div></div><button type="button" class="btn sm" data-x>Đóng</button></div><div class="rv-note" hidden></div><div class="rv-list"></div></div>';
+    function close(){bg.remove();document.removeEventListener('keydown',onKey);}
+    function onKey(e){if(e.key==='Escape')close();}
+    bg.addEventListener('click',function(e){if(e.target===bg)close();});bg.querySelector('[data-x]').onclick=close;document.addEventListener('keydown',onKey);
+    document.body.appendChild(bg);setTimeout(function(){bg.querySelector('[data-x]').focus();},30);
+    var list=bg.querySelector('.rv-list'),note=bg.querySelector('.rv-note'),V=null,order='q';
+    function dline(d){return d.map(function(x){return '<span class="qd">'+esc(x.v)+': <b>'+x.c+'</b></span>';}).join(' ');}
+    function who(arr){return '<details class="qwho"><summary>Học sinh sai ('+arr.length+')</summary><div>'+arr.map(esc).join(', ')+'</div></details>';}
+    function draw(){
+      var L=Q.slice();if(order==='w')L.sort(function(a,b){return b.w-a.w;});
+      list.innerHTML=L.length?L.map(function(w,nn){
+        var head='<div class="rv-h">'+esc(w.lab)+' <span class="qbad">'+w.w+'/'+n+' học sinh sai</span></div>';
+        if(w.p==='tf'){
+          return '<section class="rv-q">'+head+'<div class="rv-img" data-n="'+nn+'" data-s></div>'+w.its.map(function(it){
+            return '<div class="qit"><div class="rv-img" data-n="'+nn+'" data-j="'+it.j+'"></div><div class="rv-ans"><b>Ý '+TFL[it.j]+')</b> <span class="qbad">'+it.w+' sai</span> · Đáp án đúng: <span class="rv-key">'+it.key+'</span></div><div class="qdist">Học sinh chọn sai: '+dline(it.dist)+'</div>'+who(it.who)+'</div>';}).join('')+'</section>';
+        }
+        return '<section class="rv-q">'+head+'<div class="rv-img" data-n="'+nn+'"></div><div class="rv-ans">Đáp án đúng: <span class="rv-key">'+esc(w.key)+'</span></div><div class="qdist">Học sinh chọn sai: '+dline(w.dist)+'</div>'+who(w.who)+'</section>';
+      }).join(''):'<div class="empty">Không có câu nào bị sai.</div>';
+      if(V&&V.q)L.forEach(function(w,nn){var e=V.q[w.p]&&V.q[w.p][w.i];if(!e)return;
+        if(w.p==='tf'){var hs=list.querySelector('.rv-img[data-n="'+nn+'"][data-s]');if(hs)drawSegs(hs,V.items,e.s);
+          w.its.forEach(function(it){var h=list.querySelector('.rv-img[data-n="'+nn+'"][data-j="'+it.j+'"]');if(!h)return;h.classList.add('rv-it');if(e.it&&e.it[it.j])drawSegs(h,V.items,e.it[it.j]);});}
+        else{var h=list.querySelector('.rv-img[data-n="'+nn+'"]');if(h)drawSegs(h,V.items,e);}});
+    }
+    bg.querySelectorAll('[data-o]').forEach(function(b){b.onclick=function(){order=b.dataset.o;bg.querySelectorAll('[data-o]').forEach(function(z){z.classList.toggle('on',z===b);});draw();};});
+    function bindPick(){var b=note.querySelector('[data-pick]'),f=note.querySelector('[data-f]');b.onclick=function(){f.click();};
+      f.onchange=function(){var file=f.files[0];if(!file)return;var rd=new FileReader();rd.onload=function(){var e2=parseExamHtml(rd.result);
+        if(!e2||e2.id!==examId){toast('File này không phải file của đề “'+ex.title+'”.');return;}
+        putExamFiles(e2);var all=store.get(EK,{});if(all[examId]){all[examId].file=file.name;store.set(EK,all);}
+        close();openQStats(examId,rows);};rd.readAsText(file);};}
+    draw();note.hidden=false;note.textContent='Đang tải hình đề…';
+    examFiles(examId).then(function(v){
+      if(!v||!v.items||v.kind!=='img'){note.innerHTML='Chưa có hình đề để hiện câu hỏi. <button type="button" class="btn sm" data-pick>Chọn file đề (.html)</button><input type="file" accept=".html,text/html" hidden data-f>';bindPick();return;}
+      if(!v.q){note.innerHTML='File đề này chưa có phần cắt từng câu, nên bên dưới hiện cả đề để đối chiếu. <button type="button" class="btn sm" data-pick>Chọn file đề mới hơn</button><input type="file" accept=".html,text/html" hidden data-f>';bindPick();
+        var all=document.createElement('div');all.className='rv-all';v.items.forEach(function(u){var im=document.createElement('img');im.src=u;im.alt='Trang đề';all.appendChild(im);});list.parentNode.appendChild(all);return;}
+      note.hidden=true;V=v;draw();
+    },function(){note.textContent='Không tải được hình đề.';});
   }
 
   function renderHelp(){
